@@ -972,3 +972,129 @@ input, select, textarea { background: #150f0a; border-color: #4a3a28; }
 @media (max-width: 520px) {
   .dice-arena { height: 110px; }
 }
+
+
+/* =====================================================================
+   DM GIFT / ITEM DELIVERY & HANDOUT POPUP MODAL
+   ===================================================================== */
+.gift-dialog {
+  width: min(480px, 94vw);
+}
+.gift-img-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: #140e0a;
+  border: 1px dashed #5a4429;
+  border-radius: 10px;
+}
+.gift-img-picker img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #0c0805;
+  border: 1px solid #4a3a28;
+}
+
+.gift-recv-dialog {
+  width: min(440px, 94vw);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.gift-recv-dialog::backdrop {
+  background: rgba(5, 3, 2, .78);
+  backdrop-filter: blur(4px);
+}
+.gift-card {
+  background: linear-gradient(165deg, #271b12 0%, #140e0a 100%);
+  border: 2px solid var(--gold);
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, .82), 0 0 28px rgba(217, 167, 74, .28);
+  animation: giftPop .34s cubic-bezier(.22, 1.25, .36, 1);
+}
+@keyframes giftPop {
+  0%   { transform: scale(.84) translateY(14px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.gift-card.rarity-common    { border-color: #a8977c; box-shadow: 0 20px 50px rgba(0,0,0,.8); }
+.gift-card.rarity-uncommon  { border-color: #46d978; box-shadow: 0 20px 50px rgba(0,0,0,.8), 0 0 28px rgba(70,217,120,.32); }
+.gift-card.rarity-rare      { border-color: #5ca8ff; box-shadow: 0 20px 50px rgba(0,0,0,.8), 0 0 30px rgba(92,168,255,.36); }
+.gift-card.rarity-very_rare { border-color: #c47aff; box-shadow: 0 20px 50px rgba(0,0,0,.8), 0 0 32px rgba(196,122,255,.38); }
+.gift-card.rarity-legendary { border-color: #ffbe3b; box-shadow: 0 20px 50px rgba(0,0,0,.8), 0 0 38px rgba(255,190,59,.48); }
+.gift-card.rarity-handout   { border-color: #d9a74a; box-shadow: 0 20px 50px rgba(0,0,0,.8), 0 0 26px rgba(217,167,74,.32); }
+
+.gift-eyebrow {
+  font-family: 'Cinzel', 'Sarabun', serif;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+.gift-art-wrap {
+  width: 100%;
+  max-height: 240px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(217, 167, 74, .45);
+  background: #0b0705;
+  box-shadow: inset 0 0 16px rgba(0, 0, 0, .6);
+}
+.gift-art-wrap img {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+}
+.gift-title {
+  margin: 2px 0 0;
+  font-family: 'Cinzel', 'Sarabun', serif;
+  font-size: 1.42rem;
+  color: #fff6e3;
+  text-shadow: 0 2px 12px rgba(217, 167, 74, .35);
+}
+.gift-meta {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gift-desc {
+  text-align: left;
+  white-space: pre-wrap;
+  background: rgba(12, 8, 5, .72);
+  border: 1px solid #4a3a28;
+  border-radius: 11px;
+  padding: 11px 13px;
+  font-size: .92rem;
+  line-height: 1.55;
+  color: #efe3cc;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.gift-recv-actions {
+  justify-content: center;
+  margin-top: 4px;
+}
+.gift-recv-actions button {
+  flex: 1;
+  padding: 10px 12px;
+}
+.item.has-info {
+  grid-template-columns: 1fr 56px 62px auto auto auto;
+}
+.party-gift-btn {
+  margin-left: auto;
+  padding: 3px 9px;
+  font-size: .78rem;
+}

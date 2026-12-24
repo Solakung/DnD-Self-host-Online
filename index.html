@@ -7,7 +7,7 @@
   <title>DnD Table</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.2">
+  <link rel="stylesheet" href="style.css?v=2.4">
 </head>
 <body>
 
@@ -98,7 +98,7 @@
 
       <div class="lobby-footer">
         <span id="lobby-auth-status" class="auth-pill">กำลังตรวจสอบการเชื่อมต่อ...</span>
-        <span class="lobby-ver">v2.2 // PHB 2024</span>
+        <span class="lobby-ver">v2.4 // PHB 2024</span>
       </div>
     </div>
 
@@ -344,6 +344,9 @@
 
     <details class="card" id="dmBox">
       <summary>ตั้งค่ากระดาน (DM)</summary>
+      <div class="btn-row" style="margin-bottom:8px">
+        <button type="button" id="btnOpenGift" class="primary">🎁 ส่งไอเทม / แจ้งเตือนให้ผู้เล่น</button>
+      </div>
       <div class="card-head sub"><h3>ฉาก (Scene)</h3></div>
       <div id="sceneList" class="tok-list"></div>
       <div class="btn-row"><button id="sceneAdd">+ ฉากใหม่</button><button id="sceneRename">เปลี่ยนชื่อ</button><button id="sceneDel" class="danger">ลบฉากนี้</button></div>
@@ -490,6 +493,71 @@
   </div>
 </dialog>
 
-<script type="module" src="script.js?v=2.2"></script>
+<!-- DM ส่งไอเทม / แจ้งเตือนให้ผู้เล่น -->
+<dialog id="giftSendDialog" class="gift-dialog">
+  <div class="dlg">
+    <h3>🎁 ส่งไอเทม / แจ้งเตือนให้ผู้เล่น</h3>
+    <label>ผู้รับ
+      <select id="gs-to"></select>
+    </label>
+    <div class="grid-2">
+      <label>ชื่อไอเทม / หัวข้อ
+        <input id="gs-name" maxlength="60" placeholder="เช่น ดาบเพลิงสุริยัน +1" autocomplete="off">
+      </label>
+      <label>ระดับ / ประเภท
+        <select id="gs-rarity">
+          <option value="common">ธรรมดา (Common)</option>
+          <option value="uncommon">ไม่ธรรมดา (Uncommon)</option>
+          <option value="rare">หายาก (Rare)</option>
+          <option value="very_rare">หายากมาก (Very Rare)</option>
+          <option value="legendary">ตำนาน (Legendary)</option>
+          <option value="handout">📜 เอกสาร / เบาะแส (Handout)</option>
+        </select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label>จำนวน
+        <input id="gs-qty" type="number" min="1" max="9999" value="1" inputmode="numeric">
+      </label>
+      <label>น้ำหนักต่อชิ้น (lb)
+        <input id="gs-weight" type="number" min="0" max="9999" step="0.1" value="0" inputmode="decimal">
+      </label>
+    </div>
+    <div class="gift-img-picker">
+      <img id="gs-imgprev" alt="ตัวอย่างรูปไอเทม" hidden>
+      <div class="btn-row">
+        <button type="button" id="gs-imgpick">🖼 แนบรูปจากเครื่อง</button>
+        <button type="button" id="gs-imgclear">เอารูปออก</button>
+      </div>
+      <input type="file" id="gs-imgfile" accept="image/*" hidden>
+    </div>
+    <label>รายละเอียด / คุณสมบัติ / ข้อความกำกับ
+      <textarea id="gs-desc" rows="4" maxlength="1500" placeholder="เช่น โจมตี +1, เพิ่มดาเมจไฟ 1d6, หรือข้อความเนื้อเรื่องจาก DM..."></textarea>
+    </label>
+    <div class="btn-row">
+      <button type="button" id="gs-send" class="primary">✨ ส่งให้ผู้เล่นทันที</button>
+      <button type="button" id="gs-cancel">ยกเลิก</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ผู้เล่นรับไอเทม / เปิดดูรายละเอียดไอเทม -->
+<dialog id="giftRecvDialog" class="gift-recv-dialog">
+  <div id="gr-card" class="gift-card rarity-common">
+    <div class="gift-eyebrow" id="gr-eyebrow">🎁 คุณได้รับไอเทมใหม่จาก DM</div>
+    <div class="gift-art-wrap" id="gr-imgwrap" hidden>
+      <img id="gr-img" alt="รูปไอเทม">
+    </div>
+    <h2 class="gift-title" id="gr-name"></h2>
+    <div class="gift-meta" id="gr-meta"></div>
+    <div class="gift-desc" id="gr-desc" hidden></div>
+    <div class="btn-row gift-recv-actions">
+      <button type="button" id="gr-claim" class="primary">🎒 เก็บเข้ากระเป๋า</button>
+      <button type="button" id="gr-close">ปิดหน้าต่าง</button>
+    </div>
+  </div>
+</dialog>
+
+<script type="module" src="script.js?v=2.4"></script>
 </body>
 </html>

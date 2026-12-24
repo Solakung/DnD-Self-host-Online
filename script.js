@@ -323,7 +323,16 @@ function normChar(o, keepId) {
     if (u != null && Number.isFinite(Number(u))) c.slotsUsed[l] = Math.round(num(u, 0, 20));
   }
   c.items = Array.isArray(o.items)
-    ? o.items.slice(0, 200).map(x => ({ id: uid8(), name: String(x.name || '').slice(0, 60), qty: Math.round(num(x.qty, 0, 9999)), weight: num(x.weight, 0, 9999), eq: !!x.eq }))
+    ? o.items.slice(0, 200).map(x => ({
+        id: uid8(),
+        name: String(x.name || '').slice(0, 60),
+        qty: Math.round(num(x.qty, 0, 9999)),
+        weight: num(x.weight, 0, 9999),
+        eq: !!x.eq,
+        desc: typeof x.desc === 'string' && x.desc ? x.desc.slice(0, 1500) : '',
+        rarity: typeof x.rarity === 'string' ? x.rarity : '',
+        img: typeof x.img === 'string' && x.img.startsWith('data:image/') ? x.img : '',
+      }))
     : [];
   c.coins = {};
   ['cp', 'sp', 'ep', 'gp', 'pp'].forEach(k => { c.coins[k] = Math.round(num(o.coins?.[k], 0, 99999999)); });
@@ -439,6 +448,11 @@ async function enterRoom(codeRaw, passcode, role = 'player', displayName = '', c
   }));
 
   u.push(D.onValue(roomRef('chars'), s => { party = s.val() || {}; renderParty(); }));
+  u.push(D.onChildAdded(roomRef('gifts'), s => {
+    const g = s.val();
+    if (!g || typeof g !== 'object') return;
+    handleIncomingGift({ ...g, id: s.key });
+  }));
 
   u.push(D.onValue(roomRef('init'), s => {
     const prev = initState.turn;
@@ -1482,11 +1496,13 @@ function renderInventory() {
   const box = $('#items');
   box.innerHTML = '';
   c.items.forEach(it => {
-    box.append(h('div', { class: 'item' },
+    const hasInfo = !!(it.desc || it.img);
+    box.append(h('div', { class: 'item' + (hasInfo ? ' has-info' : '') },
       h('input', { placeholder: 'ชื่อของ', value: it.name, maxlength: 60, oninput: e => { it.name = e.target.value; changed(); } }),
       h('input', { type: 'number', min: 0, class: 'sm', title: 'จำนวน', value: it.qty, inputmode: 'numeric', oninput: e => { it.qty = Math.max(0, Math.round(Number(e.target.value) || 0)); changed(); } }),
       h('input', { type: 'number', min: 0, step: '0.1', class: 'sm', title: 'น้ำหนักต่อชิ้น (lb)', placeholder: 'lb', value: it.weight || '', inputmode: 'decimal', oninput: e => { it.weight = Math.max(0, Number(e.target.value) || 0); changed(); } }),
       h('label', {}, h('input', { type: 'checkbox', checked: it.eq, onchange: e => { it.eq = e.target.checked; changed(); } }), 'ใช้'),
+      hasInfo ? h('button', { type: 'button', title: 'ดูรูปและรายละเอียดไอเทม', text: '👁', onclick: () => viewSavedItem(it) }) : null,
       h('button', { class: 'danger', text: '✕', 'aria-label': 'ลบ', onclick: () => { c.items = c.items.filter(x => x !== it); renderInventory(); changed(); } })));
   });
 }
@@ -3028,13 +3044,186 @@ function renderParty() {
   const box = $('#partyList');
   box.innerHTML = '';
   $('#partyBox').hidden = !online();
-  Object.values(party).forEach(p => {
+  Object.entries(party).forEach(([uid, p]) => {
+    const isSelf = uid === room.uid;
     box.append(h('div', { class: 'party-row' },
       h('b', { text: String(p.name || '?') }),
-      h('span', { class: 'muted small', text: `${p.player || ''} · ${CLASSES[p.cls]?.th ?? p.cls} ${p.level}` }),
-      h('span', { class: 'pill', text: `HP ${p.hp}/${p.maxHp}` }),
-      h('span', { class: 'pill', text: `AC ${p.ac}` })));
+      h('span', { class: 'muted small', text: p.cls === 'DM' ? 'ผู้คุมเกม (DM)' : `${p.player || ''} · ${CLASSES[p.cls]?.th ?? p.cls} ${p.level}` }),
+      p.cls === 'DM' ? null : h('span', { class: 'pill', text: `HP ${p.hp}/${p.maxHp}` }),
+      p.cls === 'DM' ? null : h('span', { class: 'pill', text: `AC ${p.ac}` }),
+      (iAmDM() && !isSelf) ? h('button', {
+        type: 'button',
+        class: 'party-gift-btn',
+        text: '🎁 ส่งของ',
+        onclick: () => openGiftSendDialog(uid),
+      }) : null));
   });
+}
+
+/* =====================================================================
+   ระบบส่งไอเทม / แจ้งเตือนจาก DM ถึงผู้เล่น (DM Gift & Handout Popup)
+   ===================================================================== */
+const RARITY_TH = {
+  common: 'ธรรมดา (Common)',
+  uncommon: 'ไม่ธรรมดา (Uncommon)',
+  rare: 'หายาก (Rare)',
+  very_rare: 'หายากมาก (Very Rare)',
+  legendary: 'ระดับตำนาน (Legendary)',
+  handout: 'เอกสาร / เบาะแส (Handout)',
+};
+
+let giftImgData = '';
+let giftQueue = [];
+let activeGift = null;
+let viewingSavedGift = false;
+
+function seenGiftKey() { return 'seenGifts.' + (room.code || 'local'); }
+function getSeenGifts() { return new Set(store.get(seenGiftKey(), [])); }
+function markGiftSeen(id) {
+  if (!id) return;
+  const arr = [...getSeenGifts(), id].slice(-120);
+  store.set(seenGiftKey(), arr);
+}
+
+async function compressGiftImage(file) {
+  const bmp = await decodeBitmap(file);
+  const bw = bmp.width, bh = bmp.height;
+  const c = document.createElement('canvas');
+  const maxSide = 640;
+  const s = Math.min(1, maxSide / Math.max(bw, bh));
+  c.width = Math.max(1, Math.round(bw * s));
+  c.height = Math.max(1, Math.round(bh * s));
+  const g = c.getContext('2d');
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  for (const q of [0.82, 0.68, 0.52]) {
+    let url = c.toDataURL('image/webp', q);
+    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', q);
+    if (url.length <= 220000) return url;
+  }
+  return c.toDataURL('image/jpeg', 0.42);
+}
+
+function openGiftSendDialog(preselectUid = '') {
+  if (!online()) { toast('ต้องเข้าห้องออนไลน์ก่อนจึงจะส่งให้ผู้เล่นได้'); return; }
+  const sel = $('#gs-to');
+  sel.innerHTML = '';
+  sel.append(h('option', { value: '__ALL__', text: '👥 ทุกคนในห้อง (ปาร์ตี้ทั้งหมด)' }));
+  Object.entries(party).forEach(([uid, p]) => {
+    if (uid === room.uid) return;
+    sel.append(h('option', { value: uid, text: `${p.name || 'ผู้เล่น'}${p.player && p.player !== p.name ? ' (' + p.player + ')' : ''}` }));
+  });
+  if (preselectUid && [...sel.options].some(o => o.value === preselectUid)) sel.value = preselectUid;
+  $('#gs-name').value = '';
+  $('#gs-rarity').value = 'rare';
+  $('#gs-qty').value = '1';
+  $('#gs-weight').value = '0';
+  $('#gs-desc').value = '';
+  giftImgData = '';
+  $('#gs-imgprev').removeAttribute('src');
+  $('#gs-imgprev').hidden = true;
+  $('#giftSendDialog').showModal();
+}
+
+function handleIncomingGift(g) {
+  if (!online() || !g?.id) return;
+  if (room.role === 'dm' && g.fromUid === room.uid) return; // DM ไม่ต้องเด้งของที่ตัวเองเพิ่งส่ง
+  if (g.to !== '__ALL__' && g.to !== room.uid) return;
+  if (getSeenGifts().has(g.id)) return;
+  if (giftQueue.some(x => x.id === g.id) || activeGift?.id === g.id) return;
+  giftQueue.push(g);
+  if (!$('#giftRecvDialog').open) showNextGift();
+}
+
+function renderGiftCard(g, viewOnly) {
+  viewingSavedGift = !!viewOnly;
+  const card = $('#gr-card');
+  const rarity = RARITY_TH[g.rarity] ? g.rarity : 'common';
+  card.className = `gift-card rarity-${rarity}`;
+  $('#gr-eyebrow').textContent = viewOnly
+    ? `📜 รายละเอียดไอเทม · ${RARITY_TH[rarity]}`
+    : (rarity === 'handout'
+      ? `📜 แจ้งเตือน / เอกสารจาก ${g.from || 'DM'}`
+      : `🎁 ได้รับไอเทมใหม่จาก ${g.from || 'DM'} · ${RARITY_TH[rarity]}`);
+  $('#gr-name').textContent = g.name || 'ไอเทมปริศนา';
+
+  const imgWrap = $('#gr-imgwrap');
+  const imgEl = $('#gr-img');
+  if (g.img && g.img.startsWith('data:image/')) {
+    imgEl.src = g.img;
+    imgWrap.hidden = false;
+  } else {
+    imgEl.removeAttribute('src');
+    imgWrap.hidden = true;
+  }
+
+  const meta = $('#gr-meta');
+  meta.innerHTML = '';
+  if (g.qty && Number(g.qty) > 0) meta.append(h('span', { class: 'pill', text: `จำนวน ×${g.qty}` }));
+  if (g.weight && Number(g.weight) > 0) meta.append(h('span', { class: 'pill', text: `น้ำหนัก ${g.weight} lb` }));
+  if (rarity === 'handout') meta.append(h('span', { class: 'pill', text: 'Handout' }));
+
+  const descEl = $('#gr-desc');
+  if (g.desc) {
+    descEl.textContent = g.desc;
+    descEl.hidden = false;
+  } else {
+    descEl.textContent = '';
+    descEl.hidden = true;
+  }
+
+  $('#gr-claim').hidden = !!viewOnly;
+  $('#gr-close').textContent = viewOnly ? 'ปิด' : (rarity === 'handout' ? 'รับทราบ / ปิด' : 'ปิดไว้ก่อน');
+}
+
+function showNextGift() {
+  if (!giftQueue.length) { activeGift = null; return; }
+  activeGift = giftQueue.shift();
+  renderGiftCard(activeGift, false);
+  playDiceSfx(activeGift.rarity === 'legendary' || activeGift.rarity === 'very_rare' ? 20 : 0);
+  const dlg = $('#giftRecvDialog');
+  if (!dlg.open) dlg.showModal();
+}
+
+function viewSavedItem(it) {
+  renderGiftCard(it, true);
+  const dlg = $('#giftRecvDialog');
+  if (!dlg.open) dlg.showModal();
+}
+
+function finishActiveGift(claim) {
+  const dlg = $('#giftRecvDialog');
+  if (viewingSavedGift) {
+    dlg.close();
+    return;
+  }
+  const g = activeGift;
+  if (g) {
+    if (claim) {
+      const c = cur();
+      c.items.push({
+        id: uid8(),
+        name: String(g.name || 'ไอเทม').slice(0, 60),
+        qty: Math.max(1, Math.round(Number(g.qty) || 1)),
+        weight: Math.max(0, Number(g.weight) || 0),
+        eq: false,
+        desc: String(g.desc || '').slice(0, 1500),
+        rarity: g.rarity || 'common',
+        img: g.img || '',
+      });
+      renderInventory();
+      changed();
+      toast(`🎒 เก็บ "${g.name}" เข้ากระเป๋าแล้ว!`, 3500);
+    }
+    markGiftSeen(g.id);
+    // ถ้าเป็นของที่ส่งเฉพาะตัวเรา ให้ลบออกจาก Firebase หลังรับแล้วเพื่อไม่ให้รกฐานข้อมูล
+    if (online() && g.to === room.uid) {
+      fb.D.remove(roomRef(`gifts/${g.id}`)).catch(() => {});
+    }
+  }
+  activeGift = null;
+  dlg.close();
+  if (giftQueue.length) setTimeout(showNextGift, 220);
 }
 
 /* --- กล่องแก้ไขโทเคน --- */
@@ -3609,6 +3798,61 @@ function bindRoomUI() {
   $('#btn-lobby-offline').onclick = () => {
     showAppShell('sheet');
   };
+
+  // DM Gift & Player Receive Modal bindings
+  $('#btnOpenGift').onclick = () => openGiftSendDialog('');
+  $('#gs-cancel').onclick = () => $('#giftSendDialog').close();
+  $('#gs-imgpick').onclick = () => $('#gs-imgfile').click();
+  $('#gs-imgfile').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f || !f.type.startsWith('image/')) { toast('กรุณาเลือกไฟล์รูปภาพ'); return; }
+    toast('กำลังย่อรูปไอเทม...', 5000);
+    try {
+      giftImgData = await compressGiftImage(f);
+      $('#gs-imgprev').src = giftImgData;
+      $('#gs-imgprev').hidden = false;
+      toast('แนบรูปเรียบร้อย', 1800);
+    } catch {
+      toast('อ่านหรือย่อรูปนี้ไม่ได้');
+    }
+  };
+  $('#gs-imgclear').onclick = () => {
+    giftImgData = '';
+    $('#gs-imgprev').removeAttribute('src');
+    $('#gs-imgprev').hidden = true;
+  };
+  $('#gs-send').onclick = async () => {
+    if (!online() || !iAmDM()) { toast('เฉพาะ DM ในห้องออนไลน์เท่านั้น'); return; }
+    const name = $('#gs-name').value.trim();
+    if (!name) { toast('กรุณาใส่ชื่อไอเทมหรือหัวข้อก่อน'); return; }
+    const to = $('#gs-to').value || '__ALL__';
+    const payload = {
+      to,
+      from: room.name || 'DM',
+      fromUid: room.uid,
+      name: name.slice(0, 60),
+      rarity: $('#gs-rarity').value || 'common',
+      qty: Math.max(1, Math.round(Number($('#gs-qty').value) || 1)),
+      weight: Math.max(0, Number($('#gs-weight').value) || 0),
+      desc: $('#gs-desc').value.trim().slice(0, 1500),
+      img: giftImgData || '',
+      ts: Date.now(),
+    };
+    const btn = $('#gs-send');
+    btn.disabled = true;
+    try {
+      await fb.D.push(roomRef('gifts'), payload);
+      $('#giftSendDialog').close();
+      toast(`✨ ส่ง "${payload.name}" ให้${to === '__ALL__' ? 'ทุกคนในห้อง' : 'ผู้เล่นที่เลือก'}แล้ว!`, 3500);
+    } catch {
+      toast('ส่งไม่สำเร็จ — ตรวจสอบว่าเพิ่มก้อน "gifts" ใน Firebase Rules แล้วหรือยัง', 5000);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $('#gr-claim').onclick = () => finishActiveGift(true);
+  $('#gr-close').onclick = () => finishActiveGift(false);
 
   $('#lobby-form').onsubmit = async e => {
     e.preventDefault();
