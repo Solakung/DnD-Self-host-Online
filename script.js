@@ -725,25 +725,23 @@ function playDiceSfx(nat) {
 function dieSvg(n, label = `d${n}`) {
   const uid = `dg${n}_${Math.random().toString(36).slice(2, 6)}`;
   const pal = {
-    4:   { hi: '#ffe59e', mid: '#d89b38', lo: '#7d4e12', rim: '#fff2c2', txt: '#1c1104' },
-    6:   { hi: '#f4d38b', mid: '#bd8330', lo: '#694010', rim: '#ffe9b0', txt: '#1c1104' },
-    8:   { hi: '#8be8c2', mid: '#2f946d', lo: '#124734', rim: '#c7ffe6', txt: '#f8fff9' },
-    10:  { hi: '#cfa6ff', mid: '#7b4bb8', lo: '#361a5c', rim: '#ebd6ff', txt: '#fff8ff' },
-    12:  { hi: '#ffb98a', mid: '#c4632c', lo: '#63280a', rim: '#ffd9bd', txt: '#fff8f2' },
-    20:  { hi: '#ff8a80', mid: '#c92d28', lo: '#5c0d0d', rim: '#ffd573', txt: '#fff7e0' },
-    100: { hi: '#9cd0ff', mid: '#2f6bc4', lo: '#122c5c', rim: '#d9ecff', txt: '#f4faff' },
-  }[n] || { hi: '#f4d38b', mid: '#bd8330', lo: '#694010', rim: '#ffe9b0', txt: '#1c1104' };
+    4:   { tex: 'assets/tex-dice-gold.webp', tint: '#e6a838', op: 0.22, rim: '#ffe9a8', txt: '#fff8e2' },
+    6:   { tex: 'assets/tex-dice-gold.webp', tint: '#c98e32', op: 0.26, rim: '#ffe49e', txt: '#fff8e2' },
+    8:   { tex: 'assets/tex-dice-gold.webp', tint: '#1f8a62', op: 0.52, rim: '#b8ffdf', txt: '#f5fff9' },
+    10:  { tex: 'assets/tex-dice-gold.webp', tint: '#6e3ba8', op: 0.54, rim: '#e4ccff', txt: '#fdf7ff' },
+    12:  { tex: 'assets/tex-dice-gold.webp', tint: '#b8501c', op: 0.44, rim: '#ffd3b0', txt: '#fff7f0' },
+    20:  { tex: 'assets/tex-dice-ruby.webp', tint: '#9e1313', op: 0.24, rim: '#ffd773', txt: '#fff8e1' },
+    100: { tex: 'assets/tex-dice-gold.webp', tint: '#1e58b8', op: 0.54, rim: '#cce6ff', txt: '#f2f9ff' },
+  }[n] || { tex: 'assets/tex-dice-gold.webp', tint: '#c98e32', op: 0.26, rim: '#ffe49e', txt: '#fff8e2' };
 
   const defs = `<defs>
-    <linearGradient id="${uid}a" x1="12%" y1="8%" x2="88%" y2="92%">
-      <stop offset="0%" stop-color="${pal.hi}"/>
-      <stop offset="52%" stop-color="${pal.mid}"/>
-      <stop offset="100%" stop-color="${pal.lo}"/>
-    </linearGradient>
-    <linearGradient id="${uid}b" x1="0%" y1="0%" x2="100%" y2="100%">
+    <pattern id="${uid}t" patternUnits="userSpaceOnUse" width="100" height="100">
+      <image href="${pal.tex}" x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid slice"/>
+    </pattern>
+    <linearGradient id="${uid}b" x1="8%" y1="4%" x2="92%" y2="96%">
       <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
-      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.04"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.38"/>
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.46"/>
     </linearGradient>
   </defs>`;
 
@@ -752,55 +750,62 @@ function dieSvg(n, label = `d${n}`) {
   if (n === 4) {
     ty = 69;
     shape = `
-      <polygon points="50,8 93,86 7,86" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
-      <polygon points="50,8 50,86 7,86" fill="#ffffff" fill-opacity="0.14"/>
-      <polygon points="50,8 93,86 50,86" fill="#000000" fill-opacity="0.22"/>
-      <line x1="50" y1="8" x2="50" y2="86" stroke="${pal.rim}" stroke-opacity="0.55" stroke-width="1.3"/>`;
+      <polygon points="50,8 93,86 7,86" fill="url(#${uid}t)"/>
+      <polygon points="50,8 93,86 7,86" fill="${pal.tint}" fill-opacity="${pal.op}" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,8 50,86 7,86" fill="#ffffff" fill-opacity="0.16"/>
+      <polygon points="50,8 93,86 50,86" fill="#000000" fill-opacity="0.32"/>
+      <line x1="50" y1="8" x2="50" y2="86" stroke="${pal.rim}" stroke-opacity="0.65" stroke-width="1.3"/>`;
   } else if (n === 6) {
     shape = `
-      <rect x="11" y="11" width="78" height="78" rx="15" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4"/>
-      <rect x="21" y="21" width="58" height="58" rx="9" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.55" stroke-width="1.3"/>
-      <path d="M16,16 L23,23 M84,16 L77,23 M16,84 L23,77 M84,84 L77,77" stroke="${pal.rim}" stroke-opacity="0.45" stroke-width="1.2"/>`;
+      <rect x="11" y="11" width="78" height="78" rx="15" fill="url(#${uid}t)"/>
+      <rect x="11" y="11" width="78" height="78" rx="15" fill="${pal.tint}" fill-opacity="${pal.op}" stroke="${pal.rim}" stroke-width="2.4"/>
+      <rect x="21" y="21" width="58" height="58" rx="9" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.6" stroke-width="1.3"/>
+      <path d="M16,16 L23,23 M84,16 L77,23 M16,84 L23,77 M84,84 L77,77" stroke="${pal.rim}" stroke-opacity="0.5" stroke-width="1.2"/>`;
   } else if (n === 8) {
     shape = `
-      <polygon points="50,6 94,50 50,94 6,50" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
-      <polygon points="50,6 50,50 6,50" fill="#ffffff" fill-opacity="0.2"/>
-      <polygon points="94,50 50,94 50,50" fill="#000000" fill-opacity="0.26"/>
-      <polygon points="50,24 76,50 50,76 24,50" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.65" stroke-width="1.3"/>
-      <path d="M50,6 L50,24 M94,50 L76,50 M50,94 L50,76 M6,50 L24,50" stroke="${pal.rim}" stroke-opacity="0.45" stroke-width="1.2"/>`;
+      <polygon points="50,6 94,50 50,94 6,50" fill="url(#${uid}t)"/>
+      <polygon points="50,6 94,50 50,94 6,50" fill="${pal.tint}" fill-opacity="${pal.op}" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,6 50,50 6,50" fill="#ffffff" fill-opacity="0.22"/>
+      <polygon points="94,50 50,94 50,50" fill="#000000" fill-opacity="0.34"/>
+      <polygon points="50,24 76,50 50,76 24,50" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.7" stroke-width="1.3"/>
+      <path d="M50,6 L50,24 M94,50 L76,50 M50,94 L50,76 M6,50 L24,50" stroke="${pal.rim}" stroke-opacity="0.5" stroke-width="1.2"/>`;
   } else if (n === 10) {
     ty = 53;
     shape = `
-      <polygon points="50,5 91,42 50,95 9,42" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,5 91,42 50,95 9,42" fill="url(#${uid}t)"/>
+      <polygon points="50,5 91,42 50,95 9,42" fill="${pal.tint}" fill-opacity="${pal.op}" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
       <polygon points="50,5 91,42 71,52 50,22" fill="#ffffff" fill-opacity="0.16"/>
-      <polygon points="50,5 9,42 29,52 50,22" fill="#ffffff" fill-opacity="0.24"/>
-      <polygon points="91,42 50,95 71,52" fill="#000000" fill-opacity="0.28"/>
-      <polygon points="9,42 50,95 29,52" fill="#000000" fill-opacity="0.16"/>
-      <polygon points="50,22 71,52 50,76 29,52" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.65" stroke-width="1.3"/>`;
+      <polygon points="50,5 9,42 29,52 50,22" fill="#ffffff" fill-opacity="0.26"/>
+      <polygon points="91,42 50,95 71,52" fill="#000000" fill-opacity="0.36"/>
+      <polygon points="9,42 50,95 29,52" fill="#000000" fill-opacity="0.2"/>
+      <polygon points="50,22 71,52 50,76 29,52" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.7" stroke-width="1.3"/>`;
   } else if (n === 12) {
     shape = `
-      <polygon points="50,6 92,36 76,88 24,88 8,36" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,6 92,36 76,88 24,88 8,36" fill="url(#${uid}t)"/>
+      <polygon points="50,6 92,36 76,88 24,88 8,36" fill="${pal.tint}" fill-opacity="${pal.op}" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
       <polygon points="50,6 92,36 72,42 50,25" fill="#ffffff" fill-opacity="0.18"/>
       <polygon points="50,6 8,36 28,42 50,25" fill="#ffffff" fill-opacity="0.26"/>
-      <polygon points="92,36 76,88 64,70 72,42" fill="#000000" fill-opacity="0.24"/>
-      <polygon points="76,88 24,88 36,70 64,70" fill="#000000" fill-opacity="0.3"/>
-      <polygon points="50,25 72,42 64,70 36,70 28,42" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.7" stroke-width="1.4"/>`;
+      <polygon points="92,36 76,88 64,70 72,42" fill="#000000" fill-opacity="0.3"/>
+      <polygon points="76,88 24,88 36,70 64,70" fill="#000000" fill-opacity="0.38"/>
+      <polygon points="50,25 72,42 64,70 36,70 28,42" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.75" stroke-width="1.4"/>`;
   } else if (n === 20) {
     ty = 56;
     shape = `
-      <polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.6" stroke-linejoin="round"/>
-      <polygon points="50,4 91,27 50,23" fill="#ffffff" fill-opacity="0.22"/>
-      <polygon points="50,4 9,27 50,23" fill="#ffffff" fill-opacity="0.32"/>
-      <polygon points="91,27 91,73 75,67 50,23" fill="#000000" fill-opacity="0.14"/>
-      <polygon points="91,73 50,96 75,67" fill="#000000" fill-opacity="0.34"/>
-      <polygon points="9,73 50,96 25,67" fill="#000000" fill-opacity="0.24"/>
+      <polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="url(#${uid}t)"/>
+      <polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="${pal.tint}" fill-opacity="${pal.op}" stroke="${pal.rim}" stroke-width="2.6" stroke-linejoin="round"/>
+      <polygon points="50,4 91,27 50,23" fill="#ffffff" fill-opacity="0.2"/>
+      <polygon points="50,4 9,27 50,23" fill="#ffffff" fill-opacity="0.3"/>
+      <polygon points="91,27 91,73 75,67 50,23" fill="#000000" fill-opacity="0.18"/>
+      <polygon points="91,73 50,96 75,67" fill="#000000" fill-opacity="0.4"/>
+      <polygon points="9,73 50,96 25,67" fill="#000000" fill-opacity="0.28"/>
       <polygon points="50,23 75,67 25,67" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-width="1.6" stroke-linejoin="round"/>
-      <path d="M50,4 L50,23 M91,27 L75,67 M9,27 L25,67 M91,73 L75,67 M9,73 L25,67 M50,96 L75,67 M50,96 L25,67" stroke="${pal.rim}" stroke-opacity="0.55" stroke-width="1.2"/>`;
+      <path d="M50,4 L50,23 M91,27 L75,67 M9,27 L25,67 M91,73 L75,67 M9,73 L25,67 M50,96 L75,67 M50,96 L25,67" stroke="${pal.rim}" stroke-opacity="0.65" stroke-width="1.2"/>`;
   } else {
     shape = `
-      <circle cx="50" cy="50" r="43" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.5"/>
-      <circle cx="50" cy="50" r="34" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.6" stroke-width="1.3" stroke-dasharray="4 3"/>
-      <ellipse cx="38" cy="28" rx="16" ry="8" transform="rotate(-25 38 28)" fill="#ffffff" fill-opacity="0.24"/>`;
+      <circle cx="50" cy="50" r="43" fill="url(#${uid}t)"/>
+      <circle cx="50" cy="50" r="43" fill="${pal.tint}" fill-opacity="${pal.op}" stroke="${pal.rim}" stroke-width="2.5"/>
+      <circle cx="50" cy="50" r="34" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.65" stroke-width="1.3" stroke-dasharray="4 3"/>
+      <ellipse cx="38" cy="28" rx="16" ry="8" transform="rotate(-25 38 28)" fill="#ffffff" fill-opacity="0.26"/>`;
   }
 
   const fs = String(label).length >= 4 ? 19 : String(label).length === 3 ? 22 : 25;
