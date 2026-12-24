@@ -3086,7 +3086,7 @@ function renderLobbyRoster() {
     const mh = maxHp(c);
     const curHp = c.hp ?? mh;
     const ac = c.acOverride ?? autoAc(c);
-    const raceName = RACES[c.race]?.th || c.race || '';
+    const raceName = SPECIES[c.race]?.th || c.race || '';
     const clsName = CLASSES[c.cls]?.th || c.cls || '';
     const card = h('div', { class: 'vault-item' + (isSel ? ' selected' : '') },
       h('div', { class: 'vault-item-top' },
