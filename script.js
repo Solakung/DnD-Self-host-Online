@@ -812,9 +812,186 @@ function dieSvg(n, label = `d${n}`) {
   return `<svg class="die-svg" viewBox="0 0 100 100" aria-hidden="true">${defs}${shape}<text x="50" y="${ty}" text-anchor="middle" dominant-baseline="middle" fill="${pal.txt}" font-family="'Cinzel','Sarabun',serif" font-weight="800" font-size="${fs}" class="die-num">${label}</text></svg>`;
 }
 
-function detectDieSides(expr) {
-  const m = /d(100|20|12|10|8|6|4)/i.exec(String(expr || ''));
-  return m ? Number(m[1]) : 20;
+function parseRolledDice(detail, expr) {
+  const out = [];
+  const s = String(detail || '');
+  const re = /(\d*)d(\d+)\s*\[([^\]]+)\](?:\s*→\s*(\d+))?/gi;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const sides = Number(m[2]);
+    const nums = m[3].split(',').map(x => Number(x.trim())).filter(Number.isFinite);
+    const chosen = m[4] != null ? Number(m[4]) : null;
+    let keptMarked = false;
+    nums.forEach(val => {
+      let dropped = false;
+      if (chosen != null) {
+        if (val === chosen && !keptMarked) keptMarked = true;
+        else dropped = true;
+      }
+      out.push({ sides, val, dropped });
+    });
+  }
+  if (!out.length) {
+    const fm = /d(\d+)/i.exec(String(expr || ''));
+    out.push({ sides: fm ? Number(fm[1]) : 20, val: '?', dropped: false });
+  }
+  return out.slice(0, 12);
+}
+
+let diceAnimId = 0;
+function launchDicePhysics(diceList, nat) {
+  const card = $('#bigCard');
+  if (!card) return;
+  const oldStatic = $('#trayDie');
+  if (oldStatic) oldStatic.remove();
+
+  let arena = $('#diceArena');
+  if (!arena) {
+    arena = h('div', { id: 'diceArena', class: 'dice-arena' });
+    card.prepend(arena);
+  }
+  if (diceAnimId) { cancelAnimationFrame(diceAnimId); diceAnimId = 0; }
+  arena.innerHTML = '';
+
+  const W = Math.max(arena.clientWidth || 340, 260);
+  const H = Math.max(arena.clientHeight || 124, 108);
+  const n = diceList.length;
+  const dieSize = n === 1 ? 66 : n <= 3 ? 60 : n <= 6 ? 52 : 44;
+  const half = dieSize / 2;
+  const padX = Math.max(18, half + 6);
+  const padY = Math.max(12, half + 4);
+
+  const bodies = diceList.map((d, i) => {
+    const wrap = h('div', { class: 'phys-die' + (d.dropped ? ' dropped' : '') });
+    wrap.style.width = dieSize + 'px';
+    wrap.style.height = dieSize + 'px';
+    const sh = h('div', { class: 'phys-shadow' });
+    const body = h('div', { class: 'phys-body' });
+    const initFace = Math.floor(Math.random() * d.sides) + 1;
+    body.innerHTML = dieSvg(d.sides, initFace);
+    const numEl = body.querySelector('.die-num');
+    wrap.append(sh, body);
+    arena.append(wrap);
+
+    // โยนลูกเต๋าเข้าถาดจากฝั่งซ้าย-ขวาแบบสุ่มพร้อมความเร็วและแรงหมุน
+    const fromLeft = i % 2 === 0;
+    const startX = fromLeft ? padX + Math.random() * 24 : W - padX - Math.random() * 24;
+    const startY = padY + Math.random() * Math.max(10, H - padY * 2);
+    const vx = (fromLeft ? 1 : -1) * (360 + Math.random() * 260);
+    const vy = (Math.random() - 0.5) * 340;
+    const vr = (fromLeft ? 1 : -1) * (540 + Math.random() * 480);
+
+    return {
+      d, wrap, sh, body, numEl,
+      x: startX, y: startY,
+      vx, vy,
+      z: 26 + Math.random() * 18,
+      vz: 110 + Math.random() * 80,
+      rot: Math.random() * 360,
+      vr,
+      settled: false,
+      lastFlip: 0,
+      finalRot: (Math.random() - 0.5) * 18,
+    };
+  });
+
+  const startTs = performance.now();
+  let lastTs = startTs;
+
+  function step(now) {
+    const dt = Math.min(0.032, (now - lastTs) / 1000);
+    lastTs = now;
+    const elapsed = now - startTs;
+    let moving = false;
+
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i];
+      if (!b.settled) {
+        // การเคลื่อนที่แนวราบ + แรงเสียดทานกำมะหยี่
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        const drag = Math.pow(0.09, dt);
+        b.vx *= drag;
+        b.vy *= drag;
+        b.vr *= Math.pow(0.08, dt);
+        b.rot += b.vr * dt;
+
+        // การกระดอนแนวดิ่ง (z)
+        b.vz -= 980 * dt;
+        b.z += b.vz * dt;
+        if (b.z < 0) {
+          b.z = 0;
+          b.vz = Math.abs(b.vz) > 45 ? -b.vz * 0.48 : 0;
+        }
+
+        // ชนขอบหนังของถาดแล้วเด้งกลับ
+        if (b.x < padX) { b.x = padX; b.vx = Math.abs(b.vx) * 0.68; b.vr += (Math.random() - 0.5) * 200; }
+        if (b.x > W - padX) { b.x = W - padX; b.vx = -Math.abs(b.vx) * 0.68; b.vr += (Math.random() - 0.5) * 200; }
+        if (b.y < padY) { b.y = padY; b.vy = Math.abs(b.vy) * 0.68; b.vr += (Math.random() - 0.5) * 200; }
+        if (b.y > H - padY) { b.y = H - padY; b.vy = -Math.abs(b.vy) * 0.68; b.vr += (Math.random() - 0.5) * 200; }
+
+        // สุ่มตัวเลขบนหน้าลูกเต๋าระหว่างกลิ้ง
+        const speed = Math.hypot(b.vx, b.vy);
+        if (speed > 38 && now - b.lastFlip > 65) {
+          b.lastFlip = now;
+          if (b.numEl) b.numEl.textContent = String(Math.floor(Math.random() * b.d.sides) + 1);
+        }
+
+        if ((speed < 16 && b.z <= 0.5 && Math.abs(b.vz) < 10 && elapsed > 460) || elapsed > 1050) {
+          b.settled = true;
+          b.vx = 0; b.vy = 0; b.z = 0; b.vz = 0;
+          if (b.numEl) b.numEl.textContent = String(b.d.val);
+          b.wrap.classList.add('landed');
+          if (!b.d.dropped && (nat === 20 || (b.d.sides === 20 && b.d.val === 20))) b.wrap.classList.add('die-crit');
+          if (!b.d.dropped && (nat === 1 || (b.d.sides === 20 && b.d.val === 1))) b.wrap.classList.add('die-fumble');
+        } else {
+          moving = true;
+        }
+      }
+    }
+
+    // ชนกันระหว่างลูกเต๋าแต่ละลูก (ไม่ให้ซ้อนทับกัน)
+    const minDist = dieSize * 0.92;
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i], b = bodies[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        if (dist < minDist) {
+          const overlap = (minDist - dist) * 0.5;
+          const nx = dx / dist, ny = dy / dist;
+          a.x = clamp(a.x - nx * overlap, padX, W - padX);
+          a.y = clamp(a.y - ny * overlap, padY, H - padY);
+          b.x = clamp(b.x + nx * overlap, padX, W - padX);
+          b.y = clamp(b.y + ny * overlap, padY, H - padY);
+          if (!a.settled && !b.settled) {
+            const tmpVx = a.vx, tmpVy = a.vy;
+            a.vx = b.vx * 0.72 - nx * 45; a.vy = b.vy * 0.72 - ny * 45;
+            b.vx = tmpVx * 0.72 + nx * 45; b.vy = tmpVy * 0.72 + ny * 45;
+          }
+        }
+      }
+    }
+
+    // อัปเดตตำแหน่งและมุมหมุนของลูกเต๋าแต่ละลูก
+    for (const b of bodies) {
+      const scale = 1 + b.z / 130;
+      const angle = b.settled ? b.finalRot : b.rot;
+      b.wrap.style.transform = `translate3d(${(b.x - half).toFixed(1)}px, ${(b.y - half).toFixed(1)}px, 0)`;
+      b.body.style.transform = `translateY(${(-b.z * 0.55).toFixed(1)}px) scale(${scale.toFixed(3)}) rotate(${angle.toFixed(1)}deg)`;
+      const shScale = Math.max(0.55, 1 - b.z / 120);
+      b.sh.style.transform = `scale(${shScale.toFixed(2)})`;
+      b.sh.style.opacity = String(Math.max(0.2, 0.62 - b.z / 110).toFixed(2));
+    }
+
+    if (moving) {
+      diceAnimId = requestAnimationFrame(step);
+    } else {
+      diceAnimId = 0;
+    }
+  }
+
+  diceAnimId = requestAnimationFrame(step);
 }
 
 let currentTab = 'sheet';
@@ -824,16 +1001,9 @@ function showResult(r) {
   $('#bigTotal').textContent = r.total;
   $('#bigDetail').textContent = r.detail || '';
   const card = $('#bigCard');
-  let trayDie = $('#trayDie');
-  if (!trayDie) {
-    trayDie = h('div', { id: 'trayDie', class: 'tray-die' });
-    card.prepend(trayDie);
-  }
-  const sides = detectDieSides(r.expr || r.label);
-  trayDie.innerHTML = dieSvg(sides, `d${sides}`);
-  trayDie.classList.remove('spin');
-  void trayDie.offsetWidth;
-  trayDie.classList.add('spin');
+
+  const rolled = parseRolledDice(r.detail, r.expr);
+  launchDicePhysics(rolled, r.nat);
 
   card.classList.toggle('crit', r.nat === 20);
   card.classList.toggle('fumble', r.nat === 1);
@@ -867,12 +1037,12 @@ function buildDice() {
     btn.innerHTML = dieSvg(n, `d${n}`);
     grid.append(btn);
   });
-  // ตั้งลูกเต๋า d20 ประดับบนถาดทอยตอนเริ่มต้น
+  // สร้างสนามถาดทอยเต๋าไว้รอรับการทอย
   const card = $('#bigCard');
-  if (card && !$('#trayDie')) {
-    const trayDie = h('div', { id: 'trayDie', class: 'tray-die' });
-    trayDie.innerHTML = dieSvg(20, 'd20');
-    card.prepend(trayDie);
+  if (card && !$('#diceArena')) {
+    const arena = h('div', { id: 'diceArena', class: 'dice-arena' });
+    arena.append(h('div', { class: 'dice-arena-idle', text: 'แตะลูกเต๋าด้านล่างเพื่อโยนลงถาด' }));
+    card.prepend(arena);
   }
   $$('[data-step]').forEach(b => b.addEventListener('click', () => {
     const d = Number(b.dataset.d);
