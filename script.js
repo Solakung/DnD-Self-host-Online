@@ -676,12 +676,160 @@ function addLog(r) {
   while (list.children.length > 60) list.lastChild.remove();
 }
 
+/* --- กราฟิกลูกเต๋า 3D Faceted SVG + เสียงทอย Web Audio --- */
+let _diceAudio = null;
+function playDiceSfx(nat) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!_diceAudio) _diceAudio = new AC();
+    if (_diceAudio.state === 'suspended') _diceAudio.resume();
+    const ctx = _diceAudio;
+    const now = ctx.currentTime;
+    // เสียงลูกเต๋ากระทบโต๊ะไม้ 3 จังหวะ
+    [0, 0.055, 0.115].forEach((dt, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(220 + i * 75 + Math.random() * 60, now + dt);
+      osc.frequency.exponentialRampToValueAtTime(75, now + dt + 0.045);
+      gain.gain.setValueAtTime(0.08 / (i + 1), now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.048);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now + dt); osc.stop(now + dt + 0.05);
+    });
+    // เสียงพิเศษ Nat 20 / Nat 1
+    if (nat === 20) {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f, now + 0.14 + i * 0.055);
+        g.gain.setValueAtTime(0.06, now + 0.14 + i * 0.055);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.55 + i * 0.055);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(now + 0.14 + i * 0.055); o.stop(now + 0.58 + i * 0.055);
+      });
+    } else if (nat === 1) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(140, now + 0.15);
+      o.frequency.exponentialRampToValueAtTime(52, now + 0.5);
+      g.gain.setValueAtTime(0.06, now + 0.15);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(now + 0.15); o.stop(now + 0.54);
+    }
+  } catch { /* ignore audio errors */ }
+}
+
+function dieSvg(n, label = `d${n}`) {
+  const uid = `dg${n}_${Math.random().toString(36).slice(2, 6)}`;
+  const pal = {
+    4:   { hi: '#ffe59e', mid: '#d89b38', lo: '#7d4e12', rim: '#fff2c2', txt: '#1c1104' },
+    6:   { hi: '#f4d38b', mid: '#bd8330', lo: '#694010', rim: '#ffe9b0', txt: '#1c1104' },
+    8:   { hi: '#8be8c2', mid: '#2f946d', lo: '#124734', rim: '#c7ffe6', txt: '#f8fff9' },
+    10:  { hi: '#cfa6ff', mid: '#7b4bb8', lo: '#361a5c', rim: '#ebd6ff', txt: '#fff8ff' },
+    12:  { hi: '#ffb98a', mid: '#c4632c', lo: '#63280a', rim: '#ffd9bd', txt: '#fff8f2' },
+    20:  { hi: '#ff8a80', mid: '#c92d28', lo: '#5c0d0d', rim: '#ffd573', txt: '#fff7e0' },
+    100: { hi: '#9cd0ff', mid: '#2f6bc4', lo: '#122c5c', rim: '#d9ecff', txt: '#f4faff' },
+  }[n] || { hi: '#f4d38b', mid: '#bd8330', lo: '#694010', rim: '#ffe9b0', txt: '#1c1104' };
+
+  const defs = `<defs>
+    <linearGradient id="${uid}a" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="${pal.hi}"/>
+      <stop offset="52%" stop-color="${pal.mid}"/>
+      <stop offset="100%" stop-color="${pal.lo}"/>
+    </linearGradient>
+    <linearGradient id="${uid}b" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.38"/>
+    </linearGradient>
+  </defs>`;
+
+  let shape = '';
+  let ty = 55;
+  if (n === 4) {
+    ty = 69;
+    shape = `
+      <polygon points="50,8 93,86 7,86" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,8 50,86 7,86" fill="#ffffff" fill-opacity="0.14"/>
+      <polygon points="50,8 93,86 50,86" fill="#000000" fill-opacity="0.22"/>
+      <line x1="50" y1="8" x2="50" y2="86" stroke="${pal.rim}" stroke-opacity="0.55" stroke-width="1.3"/>`;
+  } else if (n === 6) {
+    shape = `
+      <rect x="11" y="11" width="78" height="78" rx="15" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4"/>
+      <rect x="21" y="21" width="58" height="58" rx="9" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.55" stroke-width="1.3"/>
+      <path d="M16,16 L23,23 M84,16 L77,23 M16,84 L23,77 M84,84 L77,77" stroke="${pal.rim}" stroke-opacity="0.45" stroke-width="1.2"/>`;
+  } else if (n === 8) {
+    shape = `
+      <polygon points="50,6 94,50 50,94 6,50" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,6 50,50 6,50" fill="#ffffff" fill-opacity="0.2"/>
+      <polygon points="94,50 50,94 50,50" fill="#000000" fill-opacity="0.26"/>
+      <polygon points="50,24 76,50 50,76 24,50" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.65" stroke-width="1.3"/>
+      <path d="M50,6 L50,24 M94,50 L76,50 M50,94 L50,76 M6,50 L24,50" stroke="${pal.rim}" stroke-opacity="0.45" stroke-width="1.2"/>`;
+  } else if (n === 10) {
+    ty = 53;
+    shape = `
+      <polygon points="50,5 91,42 50,95 9,42" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,5 91,42 71,52 50,22" fill="#ffffff" fill-opacity="0.16"/>
+      <polygon points="50,5 9,42 29,52 50,22" fill="#ffffff" fill-opacity="0.24"/>
+      <polygon points="91,42 50,95 71,52" fill="#000000" fill-opacity="0.28"/>
+      <polygon points="9,42 50,95 29,52" fill="#000000" fill-opacity="0.16"/>
+      <polygon points="50,22 71,52 50,76 29,52" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.65" stroke-width="1.3"/>`;
+  } else if (n === 12) {
+    shape = `
+      <polygon points="50,6 92,36 76,88 24,88 8,36" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="50,6 92,36 72,42 50,25" fill="#ffffff" fill-opacity="0.18"/>
+      <polygon points="50,6 8,36 28,42 50,25" fill="#ffffff" fill-opacity="0.26"/>
+      <polygon points="92,36 76,88 64,70 72,42" fill="#000000" fill-opacity="0.24"/>
+      <polygon points="76,88 24,88 36,70 64,70" fill="#000000" fill-opacity="0.3"/>
+      <polygon points="50,25 72,42 64,70 36,70 28,42" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.7" stroke-width="1.4"/>`;
+  } else if (n === 20) {
+    ty = 56;
+    shape = `
+      <polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.6" stroke-linejoin="round"/>
+      <polygon points="50,4 91,27 50,23" fill="#ffffff" fill-opacity="0.22"/>
+      <polygon points="50,4 9,27 50,23" fill="#ffffff" fill-opacity="0.32"/>
+      <polygon points="91,27 91,73 75,67 50,23" fill="#000000" fill-opacity="0.14"/>
+      <polygon points="91,73 50,96 75,67" fill="#000000" fill-opacity="0.34"/>
+      <polygon points="9,73 50,96 25,67" fill="#000000" fill-opacity="0.24"/>
+      <polygon points="50,23 75,67 25,67" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M50,4 L50,23 M91,27 L75,67 M9,27 L25,67 M91,73 L75,67 M9,73 L25,67 M50,96 L75,67 M50,96 L25,67" stroke="${pal.rim}" stroke-opacity="0.55" stroke-width="1.2"/>`;
+  } else {
+    shape = `
+      <circle cx="50" cy="50" r="43" fill="url(#${uid}a)" stroke="${pal.rim}" stroke-width="2.5"/>
+      <circle cx="50" cy="50" r="34" fill="url(#${uid}b)" stroke="${pal.rim}" stroke-opacity="0.6" stroke-width="1.3" stroke-dasharray="4 3"/>
+      <ellipse cx="38" cy="28" rx="16" ry="8" transform="rotate(-25 38 28)" fill="#ffffff" fill-opacity="0.24"/>`;
+  }
+
+  const fs = String(label).length >= 4 ? 19 : String(label).length === 3 ? 22 : 25;
+  return `<svg class="die-svg" viewBox="0 0 100 100" aria-hidden="true">${defs}${shape}<text x="50" y="${ty}" text-anchor="middle" dominant-baseline="middle" fill="${pal.txt}" font-family="'Cinzel','Sarabun',serif" font-weight="800" font-size="${fs}" class="die-num">${label}</text></svg>`;
+}
+
+function detectDieSides(expr) {
+  const m = /d(100|20|12|10|8|6|4)/i.exec(String(expr || ''));
+  return m ? Number(m[1]) : 20;
+}
+
 let currentTab = 'sheet';
 function showResult(r) {
+  playDiceSfx(r.nat);
   $('#bigWho').textContent = `${r.who} · ${r.label || r.expr}`;
   $('#bigTotal').textContent = r.total;
   $('#bigDetail').textContent = r.detail || '';
   const card = $('#bigCard');
+  let trayDie = $('#trayDie');
+  if (!trayDie) {
+    trayDie = h('div', { id: 'trayDie', class: 'tray-die' });
+    card.prepend(trayDie);
+  }
+  const sides = detectDieSides(r.expr || r.label);
+  trayDie.innerHTML = dieSvg(sides, `d${sides}`);
+  trayDie.classList.remove('spin');
+  void trayDie.offsetWidth;
+  trayDie.classList.add('spin');
+
   card.classList.toggle('crit', r.nat === 20);
   card.classList.toggle('fumble', r.nat === 1);
   card.classList.remove('pop');
@@ -698,9 +846,29 @@ let dCount = 1;
 let dMod = 0;
 function buildDice() {
   const grid = $('#dieGrid');
+  grid.innerHTML = '';
   [4, 6, 8, 10, 12, 20, 100].forEach(n => {
-    grid.append(h('button', { class: 'die d' + n, 'aria-label': 'ทอย d' + n, onclick: () => rollDice(n) }, h('span', { text: 'd' + n })));
+    const btn = h('button', {
+      type: 'button',
+      class: 'die d' + n,
+      'aria-label': 'ทอย d' + n,
+      onclick: () => {
+        btn.classList.remove('rolling');
+        void btn.offsetWidth;
+        btn.classList.add('rolling');
+        rollDice(n);
+      },
+    });
+    btn.innerHTML = dieSvg(n, `d${n}`);
+    grid.append(btn);
   });
+  // ตั้งลูกเต๋า d20 ประดับบนถาดทอยตอนเริ่มต้น
+  const card = $('#bigCard');
+  if (card && !$('#trayDie')) {
+    const trayDie = h('div', { id: 'trayDie', class: 'tray-die' });
+    trayDie.innerHTML = dieSvg(20, 'd20');
+    card.prepend(trayDie);
+  }
   $$('[data-step]').forEach(b => b.addEventListener('click', () => {
     const d = Number(b.dataset.d);
     if (b.dataset.step === 'count') dCount = clamp(dCount + d, 1, 20);
