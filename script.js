@@ -341,7 +341,7 @@ const charLabel = c => `${c.name || 'ไม่มีชื่อ'} (${CLASSES[c.
    ห้อง / Firebase
    ===================================================================== */
 const configured = !/PASTE|YOUR-/.test(`${firebaseConfig.apiKey}${firebaseConfig.databaseURL}`);
-const room = { code: null, uid: null, isDM: false, name: store.get('name', ''), unsubs: [], dm: null, scenes: {}, sceneUnsubs: [] };
+const room = { code: null, passcode: '', uid: null, role: 'player', isDM: false, name: store.get('name', ''), unsubs: [], dm: null, scenes: {}, sceneUnsubs: [] };
 let fb = null; // { D, db, uid }
 let party = {};
 
@@ -368,22 +368,46 @@ async function initFb() {
 
 const roomRef = sub => fb.D.ref(fb.db, `rooms/${room.code}/${sub}`);
 
-async function enterRoom(code, create) {
+async function enterRoom(codeRaw, passcode, role = 'player', displayName = '', charId = '') {
   await initFb();
+  const code = String(codeRaw || '').trim().toUpperCase();
+  if (!/^[A-Z0-9-]{3,16}$/.test(code)) throw new Error('รหัสห้องต้องเป็นตัวอักษร/ตัวเลข 3–16 ตัว (เช่น DRAGON-01)');
+  if (!passcode) throw new Error('กรุณาใส่รหัสผ่านห้อง');
+
   const { D, db, uid } = fb;
-  const snap = await D.get(D.ref(db, `rooms/${code}/meta`));
-  if (create) {
-    if (snap.exists()) throw new Error('รหัสนี้ถูกใช้แล้ว ลองอีกครั้ง');
-    await D.set(D.ref(db, `rooms/${code}/meta`), { dm: uid, created: Date.now() });
-  } else if (!snap.exists()) {
-    throw new Error('ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง');
+  const metaRef = D.ref(db, `rooms/${code}/meta`);
+  const snap = await D.get(metaRef);
+  let m0 = {};
+  if (!snap.exists()) {
+    m0 = { dm: role === 'dm' ? uid : '', passcode, created: Date.now() };
+    await D.set(metaRef, m0);
+  } else {
+    m0 = snap.val() || {};
+    if (m0.passcode && m0.passcode !== passcode) {
+      throw new Error('รหัสผ่านห้องไม่ถูกต้อง กรุณาตรวจสอบกับผู้คุมเกม (DM)');
+    }
+    if (role === 'dm' && m0.dm !== uid) {
+      await D.update(metaRef, { dm: uid });
+      m0.dm = uid;
+    }
   }
-  const m0 = snap.val() || {};
+
+  if (role === 'player' && charId && chars.some(c => c.id === charId)) {
+    activeId = charId;
+    store.set('active', activeId);
+    fillSelect();
+    renderSheet();
+  }
 
   leaveRoom(true);
   unsubscribeScene();
   room.code = code;
+  room.passcode = passcode;
   room.uid = uid;
+  room.role = role;
+  room.isDM = role === 'dm';
+  room.name = role === 'dm' ? (displayName || 'DM') : (cur().name || displayName || 'นักผจญภัย');
+  store.set('name', room.name);
   room.dm = m0.dm || null;
   room.scenes = m0.scenes && typeof m0.scenes === 'object' ? m0.scenes : {};
   scene = m0.scene && (m0.scene === 'main' || room.scenes[m0.scene]) ? m0.scene : 'main';
@@ -396,7 +420,7 @@ async function enterRoom(code, create) {
   const u = room.unsubs;
   u.push(D.onValue(roomRef('meta'), s => {
     const m = s.val() || {};
-    room.isDM = m.dm === uid;
+    room.isDM = room.role === 'dm';
     room.dm = m.dm || null;
     room.scenes = m.scenes && typeof m.scenes === 'object' ? m.scenes : {};
     bgUrl = typeof m.bg === 'string' ? m.bg : '';
@@ -445,6 +469,13 @@ async function enterRoom(code, create) {
 
   subscribeScene();
   store.set('room', code);
+  store.set('session', {
+    code, passcode, role,
+    dmName: role === 'dm' ? room.name : (store.get('session', {})?.dmName || 'DM'),
+    charId: role === 'player' ? activeId : '',
+    autoRejoin: true,
+  });
+  showAppShell();
   updateRoomUI();
   renderScenes(); renderTokenList(); renderMapList(); renderInit(); updateSelBar(); draw();
 }
@@ -542,6 +573,8 @@ function leaveRoom(silent) {
   room.unsubs = [];
   unsubscribeScene();
   room.code = null;
+  room.passcode = '';
+  room.role = 'player';
   room.isDM = false;
   room.dm = null;
   room.scenes = {};
@@ -563,6 +596,19 @@ function leaveRoom(silent) {
 
 function syncMyChar() {
   if (!online() || !fb) return;
+  if (room.role === 'dm') {
+    fb.D.set(roomRef(`chars/${room.uid}`), {
+      player: room.name || 'DM',
+      name: `👑 ${room.name || 'DM'}`,
+      cls: 'DM',
+      level: 0,
+      hp: 0,
+      maxHp: 0,
+      ac: 0,
+      init: 0,
+    }).catch(() => {});
+    return;
+  }
   const c = cur();
   const mh = maxHp(c);
   fb.D.set(roomRef(`chars/${room.uid}`), {
@@ -595,7 +641,7 @@ function setMode(m) {
   $$('.mode-seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
 }
 
-const whoName = () => cur().name || room.name || 'ผู้เล่น';
+const whoName = () => (online() && room.role === 'dm' ? (room.name || 'DM') : (cur().name || room.name || 'ผู้เล่น'));
 
 function emitRoll(label, expr) {
   const res = rollExpr(expr, rollMode);
@@ -682,6 +728,7 @@ function changed() {
   store.set('active', activeId);
   const opt = $('#charSelect option:checked');
   if (opt) opt.textContent = charLabel(cur());
+  renderLobbyRoster();
   refreshDerived();
   clearTimeout(saveT);
   saveT = setTimeout(() => { syncMyChar(); pushCharToTokens(); }, 400);
@@ -1950,7 +1997,24 @@ function addPing(p) {
   pingRaf = requestAnimationFrame(step);
 }
 
+function updateBgPreviewUI() {
+  const wrap = $('#bgPreviewWrap');
+  const prev = $('#bgPreview');
+  const st = $('#bgStatus');
+  if (!wrap || !prev || !st) return;
+  if (bgUrl) {
+    prev.src = bgUrl;
+    wrap.hidden = false;
+    st.textContent = 'ตั้งแผนที่พื้นหลังแล้ว';
+  } else {
+    prev.removeAttribute('src');
+    wrap.hidden = true;
+    st.textContent = 'ยังไม่ได้ตั้งพื้นหลัง';
+  }
+}
+
 function loadBg() {
+  updateBgPreviewUI();
   if (!bgUrl) { bgImg = null; draw(); return; }
   const img = new Image();
   img.onload = () => { bgImg = img; draw(); };
@@ -2979,10 +3043,138 @@ async function sceneDelete() {
 /* =====================================================================
    UI ของห้อง
    ===================================================================== */
+function showLobby() {
+  $('#lobby-screen').hidden = false;
+  $('#app-shell').hidden = true;
+  renderLobbyRoster();
+  updateLobbyRoleUI();
+}
+
+function showAppShell(tab) {
+  $('#lobby-screen').hidden = true;
+  $('#app-shell').hidden = false;
+  if (tab) showTab(tab);
+  else if (currentTab === 'board') {
+    resize();
+    if (!fitted && W) { fitView(); fitted = true; }
+    draw();
+  }
+}
+
+function updateLobbyRoleUI() {
+  const role = document.querySelector('input[name="lobby-role"]:checked')?.value || 'player';
+  const isDM = role === 'dm';
+  $('#wrap-lobby-char').hidden = isDM;
+  $('#wrap-lobby-dm').hidden = !isDM;
+}
+
+function renderLobbyRoster() {
+  const sel = $('#lobby-char-select');
+  const list = $('#lobby-roster-list');
+  if (!sel || !list) return;
+
+  const prev = sel.value || activeId;
+  sel.innerHTML = '';
+  chars.forEach(c => {
+    sel.append(h('option', { value: c.id, text: charLabel(c) }));
+  });
+  sel.value = chars.some(c => c.id === prev) ? prev : (chars[0]?.id || '');
+
+  list.innerHTML = '';
+  chars.forEach(c => {
+    const isSel = c.id === sel.value;
+    const mh = maxHp(c);
+    const curHp = c.hp ?? mh;
+    const ac = c.acOverride ?? autoAc(c);
+    const raceName = RACES[c.race]?.th || c.race || '';
+    const clsName = CLASSES[c.cls]?.th || c.cls || '';
+    const card = h('div', { class: 'vault-item' + (isSel ? ' selected' : '') },
+      h('div', { class: 'vault-item-top' },
+        h('div', {},
+          h('div', { class: 'vault-item-name', text: c.name || 'นักผจญภัยนิรนาม' }),
+          h('div', { class: 'vault-item-sub', text: `${raceName} · ${clsName} Lv.${c.level || 1}` })
+        ),
+        isSel ? h('span', { class: 'vault-badge', text: 'เลือกอยู่' }) : null
+      ),
+      h('div', { class: 'vault-stats' },
+        h('span', { class: 'pill', text: `HP ${curHp}/${mh}` }),
+        h('span', { class: 'pill', text: `AC ${ac}` }),
+        h('span', { class: 'pill', text: `Init ${fmt(initBonus(c))}` })
+      ),
+      h('div', { class: 'vault-actions' },
+        h('button', {
+          type: 'button',
+          class: isSel ? 'primary' : '',
+          text: isSel ? '✓ พร้อมเข้าห้อง' : 'เลือกใช้',
+          onclick: () => {
+            activeId = c.id;
+            store.set('active', activeId);
+            sel.value = c.id;
+            const pr = document.querySelector('input[name="lobby-role"][value="player"]');
+            if (pr) pr.checked = true;
+            updateLobbyRoleUI();
+            fillSelect();
+            renderSheet();
+            renderLobbyRoster();
+          }
+        }),
+        h('button', {
+          type: 'button',
+          text: '✏️ แต่งชีท',
+          onclick: () => {
+            activeId = c.id;
+            store.set('active', activeId);
+            fillSelect();
+            renderSheet();
+            showAppShell('sheet');
+          }
+        }),
+        h('button', {
+          type: 'button',
+          class: 'icon-only',
+          title: 'ทำสำเนา',
+          text: '📋',
+          onclick: () => {
+            const copy = normChar(JSON.parse(JSON.stringify(c)));
+            copy.name = (c.name || 'ตัวละคร') + ' (สำเนา)';
+            chars.push(copy);
+            activeId = copy.id;
+            fillSelect(); renderSheet(); changed();
+            toast('ทำสำเนาตัวละครแล้ว');
+          }
+        }),
+        h('button', {
+          type: 'button',
+          class: 'danger icon-only',
+          title: 'ลบตัวละคร',
+          text: '🗑',
+          onclick: () => {
+            if (!confirm(`ลบตัวละคร "${c.name || 'ไม่มีชื่อ'}" ?`)) return;
+            chars = chars.filter(x => x.id !== c.id);
+            if (!chars.length) chars = [blankChar()];
+            activeId = chars[0].id;
+            fillSelect(); renderSheet(); changed();
+          }
+        })
+      )
+    );
+    list.append(card);
+  });
+}
+
+function setLobbyAuthStatus(text, cls = '') {
+  const el = $('#lobby-auth-status');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'auth-pill' + (cls ? ' ' + cls : '');
+}
+
 function updateRoomUI() {
   const b = $('#roomBtn');
   b.classList.toggle('on', online());
-  b.textContent = online() ? `ห้อง ${room.code} · ${room.isDM ? 'DM' : 'ผู้เล่น'}` : 'ออฟไลน์';
+  b.textContent = online()
+    ? `ห้อง ${room.code} · ${room.isDM ? '👑 DM' : '⚔️ ผู้เล่น'}`
+    : '🚪 หน้า Lobby';
   $('#dmBox').hidden = !iAmDM();
   $('#fogBtn').hidden = !iAmDM();
   $('#buildBtn').hidden = !iAmDM();
@@ -2990,13 +3182,13 @@ function updateRoomUI() {
   if (!iAmDM()) fogStop();
   $('#r-leave').hidden = !online();
   $('#r-copy').hidden = !online();
-  $('#r-create').disabled = !configured;
-  $('#r-join').disabled = !configured;
+  $('#r-code-box').hidden = !online();
+  if (online()) $('#r-code-display').textContent = room.code;
   $('#r-status').textContent = !configured
-    ? 'ยังไม่ได้ตั้งค่า Firebase (firebase-config.js) — ใช้งานแบบออฟไลน์ได้ตามปกติ'
+    ? 'โหมดออฟไลน์ — ยังไม่ได้ตั้งค่า Firebase'
     : online()
-      ? `อยู่ในห้อง ${room.code} · คุณเป็น ${room.isDM ? 'DM' : 'ผู้เล่น'}`
-      : 'ออฟไลน์ — สร้างห้องหรือใส่รหัสเพื่อเล่นกับเพื่อน';
+      ? `ออนไลน์ในห้อง ${room.code} · บทบาท: ${room.isDM ? 'ผู้คุมเกม (DM)' : 'นักผจญภัย (' + (cur().name || room.name) + ')'}`
+      : 'โหมดออฟไลน์ — กดกลับหน้า Lobby เพื่อเข้าห้องกับเพื่อน';
   updateSelBar();
   renderParty();
   renderInit();
@@ -3004,10 +3196,11 @@ function updateRoomUI() {
   buildToolOpts();
 }
 
-function openRoomDialog(msg = '') {
-  $('#r-name').value = room.name;
-  if (online()) $('#r-code').value = room.code;
-  $('#r-err').textContent = msg;
+function openRoomDialog() {
+  if (!online()) {
+    showLobby();
+    return;
+  }
   updateRoomUI();
   $('#roomDialog').showModal();
 }
@@ -3017,47 +3210,90 @@ function genCode() {
   return Array.from({ length: 5 }, () => A[rnd(A.length) - 1]).join('');
 }
 
-function needName() {
-  const n = $('#r-name').value.trim();
-  if (!n) { $('#r-err').textContent = 'ใส่ชื่อที่แสดงก่อน'; return null; }
-  room.name = n;
-  store.set('name', n);
-  return n;
-}
-
 function bindRoomUI() {
   $('#roomBtn').onclick = () => openRoomDialog();
   $('#r-close').onclick = () => $('#roomDialog').close();
-  $('#r-create').onclick = async () => {
-    if (!needName()) return;
-    $('#r-err').textContent = 'กำลังสร้างห้อง...';
-    try {
-      let lastErr;
-      for (let i = 0; i < 5; i++) {
-        try { await enterRoom(genCode(), true); lastErr = null; break; } catch (e) { lastErr = e; if (!/ถูกใช้แล้ว/.test(e.message)) break; }
-      }
-      if (lastErr) throw lastErr;
-      $('#r-code').value = room.code;
-      $('#r-err').textContent = '';
-      toast(`สร้างห้อง ${room.code} แล้ว กด "คัดลอกลิงก์ห้อง" ส่งให้เพื่อนได้เลย`, 5000);
-      $('#roomDialog').close();
-    } catch (e) { $('#r-err').textContent = e.message || 'สร้างห้องไม่สำเร็จ'; }
+  $('#r-to-lobby').onclick = () => {
+    $('#roomDialog').close();
+    showLobby();
   };
-  $('#r-join').onclick = async () => {
-    if (!needName()) return;
-    const code = $('#r-code').value.trim().toUpperCase();
-    if (!/^[A-Z0-9]{4,8}$/.test(code)) { $('#r-err').textContent = 'รหัสห้องไม่ถูกต้อง'; return; }
-    $('#r-err').textContent = 'กำลังเข้าห้อง...';
-    try {
-      await enterRoom(code, false);
-      $('#r-err').textContent = '';
-      $('#roomDialog').close();
-    } catch (e) { $('#r-err').textContent = e.message || 'เข้าห้องไม่สำเร็จ'; }
+  $('#r-leave').onclick = () => {
+    const s = store.get('session', {}) || {};
+    store.set('session', { ...s, autoRejoin: false });
+    leaveRoom(false);
+    $('#roomDialog').close();
+    showLobby();
+    toast('ออกจากห้องแล้ว');
   };
-  $('#r-leave').onclick = () => { leaveRoom(false); $('#roomDialog').close(); };
   $('#r-copy').onclick = async () => {
     const url = `${location.origin}${location.pathname}?room=${room.code}`;
-    try { await navigator.clipboard.writeText(url); toast('คัดลอกลิงก์แล้ว'); } catch { prompt('คัดลอกลิงก์นี้', url); }
+    try { await navigator.clipboard.writeText(url); toast('คัดลอกลิงก์เชิญเพื่อนแล้ว'); } catch { prompt('คัดลอกลิงก์นี้', url); }
+  };
+
+  // Lobby bindings
+  $$('input[name="lobby-role"]').forEach(r => r.addEventListener('change', updateLobbyRoleUI));
+  $('#lobby-gen-code').onclick = () => {
+    $('#lobby-room-code').value = genCode();
+  };
+  $('#lobby-char-select').onchange = e => {
+    activeId = e.target.value;
+    store.set('active', activeId);
+    fillSelect();
+    renderSheet();
+    renderLobbyRoster();
+  };
+  $('#btn-lobby-edit-char').onclick = () => {
+    const id = $('#lobby-char-select').value;
+    if (id && chars.some(c => c.id === id)) {
+      activeId = id;
+      store.set('active', activeId);
+      fillSelect();
+      renderSheet();
+    }
+    showAppShell('sheet');
+  };
+  $('#vault-new').onclick = () => {
+    const c = blankChar();
+    chars.push(c);
+    activeId = c.id;
+    fillSelect();
+    renderSheet();
+    changed();
+    showAppShell('sheet');
+    toast('สร้างตัวละครใหม่แล้ว — แต่งชีทเสร็จแล้วกด 🚪 หน้า Lobby เพื่อเข้าห้องได้เลย', 4000);
+  };
+  $('#vault-import').onclick = () => $('#importFile').click();
+  $('#btn-lobby-offline').onclick = () => {
+    showAppShell('sheet');
+  };
+
+  $('#lobby-form').onsubmit = async e => {
+    e.preventDefault();
+    const errEl = $('#lobby-error');
+    errEl.hidden = true;
+    if (!configured) {
+      errEl.textContent = 'ยังไม่ได้ตั้งค่า Firebase ใน firebase-config.js (สามารถกดใช้งานแบบออฟไลน์ด้านล่างได้)';
+      errEl.hidden = false;
+      return;
+    }
+    const code = $('#lobby-room-code').value.trim().toUpperCase();
+    const pass = $('#lobby-room-pass').value.trim();
+    const role = document.querySelector('input[name="lobby-role"]:checked')?.value || 'player';
+    const dmName = $('#lobby-dm-name').value.trim() || 'DM';
+    const charId = role === 'player' ? $('#lobby-char-select').value : '';
+    const btn = $('#btn-lobby-enter');
+    btn.disabled = true;
+    btn.textContent = '⏳ กำลังเข้าสู่ห้อง...';
+    try {
+      await enterRoom(code, pass, role, dmName, charId);
+      toast(`เข้าสู่ห้อง ${room.code} สำเร็จ (${role === 'dm' ? 'ผู้คุมเกม DM' : 'นักผจญภัย'})`, 3500);
+    } catch (err) {
+      errEl.textContent = err.message || 'เข้าห้องไม่สำเร็จ กรุณาลองใหม่';
+      errEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '⚔️ เข้าสู่ห้องผจญภัย (ENTER TABLE)';
+    }
   };
 }
 
@@ -3241,12 +3477,21 @@ function bindBoardUI() {
   $('#sceneSel').onchange = e => sceneSelect(e.target.value);
   bindInit();
 
-  $('#bgSet').onclick = async () => {
-    const url = $('#bgUrl').value.trim();
-    if (url && !/^https?:\/\//i.test(url)) { toast('URL ต้องขึ้นต้นด้วย http(s)://'); return; }
-    await setBg(url);
+  $('#bgPick').onclick = () => $('#bgFile').click();
+  $('#bgFile').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f || !f.type.startsWith('image/')) { toast('กรุณาเลือกไฟล์รูปภาพ'); return; }
+    toast('กำลังย่อรูปแผนที่พื้นหลัง...', 8000);
+    try {
+      const img = await compressImage(f);
+      await setBg(img.src);
+      toast('ตั้งรูปแผนที่พื้นหลังแล้ว', 2500);
+    } catch {
+      toast('อ่านหรือย่อรูปนี้ไม่ได้');
+    }
   };
-  $('#bgClear').onclick = () => { $('#bgUrl').value = ''; setBg(''); };
+  $('#bgClear').onclick = () => setBg('');
   $('#tokClear').onclick = async () => {
     if (!confirm('ล้างโทเคนทั้งหมดบนกระดาน (ฉากนี้)?')) return;
     if (online()) {
@@ -3260,10 +3505,10 @@ function bindBoardUI() {
 
 async function setBg(url) {
   if (online()) {
-    try { await fb.D.update(roomRef('meta'), { bg: url }); } catch { toast('ตั้งพื้นหลังไม่สำเร็จ (เฉพาะ DM)'); }
+    try { await fb.D.update(roomRef('meta'), { bg: url }); } catch { toast('ตั้งพื้นหลังไม่สำเร็จ (ตรวจสอบสิทธิ์ Firebase Rules)'); }
   } else {
     bgUrl = url;
-    store.set('bg', url);
+    if (!store.set('bg', url)) toast('พื้นที่เก็บในเบราว์เซอร์เต็ม — ลองลบรูปเก่าก่อน');
     loadBg();
   }
 }
@@ -3284,7 +3529,8 @@ async function boot() {
   renderMapList();
   updateRoomUI();
   loadBg();
-  $('#bgUrl').value = bgUrl;
+  renderLobbyRoster();
+  updateLobbyRoleUI();
 
   $('#tabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]');
@@ -3292,16 +3538,43 @@ async function boot() {
   });
   window.addEventListener('resize', () => { if (currentTab === 'board') resize(); });
 
-  // เข้าห้องอัตโนมัติ: จากลิงก์ ?room=CODE หรือห้องล่าสุด
+  // เตรียมค่าเริ่มต้นบนหน้า Lobby จาก session เดิมหรือลิงก์ ?room=CODE
   const qp = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
-  const code = qp || store.get('room', '') || '';
-  if (qp) $('#r-code').value = qp;
-  if (!configured) return;
-  if (code && room.name) {
-    try { await enterRoom(code, false); } catch (e) { if (qp) openRoomDialog(e.message); }
-  } else if (qp) {
-    openRoomDialog();
+  const sess = store.get('session', null) || {};
+  if (qp) $('#lobby-room-code').value = qp;
+  else if (sess.code) $('#lobby-room-code').value = sess.code;
+  if (sess.passcode) $('#lobby-room-pass').value = sess.passcode;
+  if (sess.dmName) $('#lobby-dm-name').value = sess.dmName;
+  if (sess.role === 'dm' || sess.role === 'player') {
+    const r = document.querySelector(`input[name="lobby-role"][value="${sess.role}"]`);
+    if (r) r.checked = true;
+    updateLobbyRoleUI();
   }
+  if (sess.charId && chars.some(c => c.id === sess.charId)) {
+    $('#lobby-char-select').value = sess.charId;
+    renderLobbyRoster();
+  }
+
+  if (!configured) {
+    setLobbyAuthStatus('● โหมดออฟไลน์ (ยังไม่ตั้งค่า Firebase)', '');
+    showLobby();
+    return;
+  }
+
+  initFb()
+    .then(() => setLobbyAuthStatus('● เชื่อมต่อ Firebase พร้อมใช้งาน', 'ok'))
+    .catch(() => setLobbyAuthStatus('● เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'err'));
+
+  // เข้าห้องอัตโนมัติถ้าเพิ่งรีเฟรชหน้าจากห้องเดิม (และไม่ได้เปิดลิงก์ห้องอื่น)
+  if (sess.autoRejoin && sess.code && sess.passcode && (!qp || qp === sess.code)) {
+    try {
+      await enterRoom(sess.code, sess.passcode, sess.role || 'player', sess.dmName || 'DM', sess.charId || activeId);
+      return;
+    } catch {
+      // ถ้ารหัสผ่านเปลี่ยนหรือห้องถูกลบ ให้กลับมาหน้า Lobby
+    }
+  }
+  showLobby();
 }
 
 boot();

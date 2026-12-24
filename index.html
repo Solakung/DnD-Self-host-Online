@@ -11,14 +11,128 @@
 </head>
 <body>
 
+<!-- ===================== LOBBY & CHARACTER VAULT (CAIN STYLE) ===================== -->
+<section id="lobby-screen" class="lobby-screen">
+  <div class="lobby-bg-glow" aria-hidden="true"></div>
+  <div class="lobby-container">
+
+    <!-- LEFT: ENTER ROOM TERMINAL -->
+    <div class="lobby-card lobby-terminal">
+      <div class="lobby-hero">
+        <img src="assets/lobby-banner.webp" alt="DnD Table Banner" class="lobby-hero-img">
+        <div class="lobby-hero-overlay"></div>
+        <div class="lobby-hero-content">
+          <div class="lobby-crest-wrap">
+            <img src="assets/dnd-crest.webp" alt="DnD Crest" class="lobby-crest">
+          </div>
+          <div class="lobby-title-block">
+            <span class="lobby-eyebrow">ADVENTURER'S GUILD // TABLETOP VTT</span>
+            <h1 class="lobby-title">DnD TABLE</h1>
+            <p class="lobby-sub">แต่งชีทตัวละครในคลังด้านข้าง แล้วเลือกแนบเข้าห้องผจญภัยได้เลย</p>
+          </div>
+        </div>
+      </div>
+
+      <form id="lobby-form" class="lobby-form">
+        <div class="lobby-grid-2">
+          <label class="lobby-field">
+            <span>รหัสห้อง (Room Code)</span>
+            <div class="lobby-code-row">
+              <input id="lobby-room-code" type="text" required maxlength="16" placeholder="เช่น DRAGON-01" autocomplete="off">
+              <button type="button" id="lobby-gen-code" class="icon-btn" title="สุ่มรหัสห้องใหม่">🎲</button>
+            </div>
+          </label>
+          <label class="lobby-field">
+            <span>รหัสผ่านห้อง (Passcode)</span>
+            <input id="lobby-room-pass" type="password" required maxlength="32" placeholder="รหัสลับกลุ่มเพื่อน" autocomplete="off">
+          </label>
+        </div>
+
+        <div class="lobby-field">
+          <span>บทบาทในปาร์ตี้ (Role)</span>
+          <div class="role-grid">
+            <label class="role-card">
+              <input type="radio" name="lobby-role" value="player" checked>
+              <div class="role-card-inner role-player">
+                <div class="role-icon">⚔️</div>
+                <div class="role-name">นักผจญภัย (Player)</div>
+                <div class="role-desc">แนบชีทตัวละครเข้าห้อง</div>
+              </div>
+            </label>
+            <label class="role-card">
+              <input type="radio" name="lobby-role" value="dm">
+              <div class="role-card-inner role-dm">
+                <div class="role-icon">👑</div>
+                <div class="role-name">ผู้คุมเกม (DM)</div>
+                <div class="role-desc">คุมแมพ · หมอก · ฉาก · มอนสเตอร์</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Player Character Selector -->
+        <div id="wrap-lobby-char" class="lobby-attach-box">
+          <div class="lobby-attach-head">
+            <span>📜 แนบชีทตัวละครเข้าห้อง</span>
+            <button type="button" id="btn-lobby-edit-char" class="link-btn">แก้ไขชีทนี้ →</button>
+          </div>
+          <select id="lobby-char-select" aria-label="เลือกตัวละครที่จะแนบเข้าห้อง"></select>
+          <p class="hint" style="margin:0">HP, ช่องเวท และข้อมูลตัวละครจะซิงก์กับปาร์ตี้และโทเคนในห้องอัตโนมัติ</p>
+        </div>
+
+        <!-- DM Name Input -->
+        <div id="wrap-lobby-dm" class="lobby-field" hidden>
+          <span>ชื่อผู้คุมเกม (DM Name)</span>
+          <input id="lobby-dm-name" type="text" maxlength="24" placeholder="เช่น DM / Dungeon Master" autocomplete="off">
+        </div>
+
+        <div id="lobby-error" class="lobby-error" hidden></div>
+
+        <button type="submit" id="btn-lobby-enter" class="primary lobby-submit">
+          ⚔️ เข้าสู่ห้องผจญภัย (ENTER TABLE)
+        </button>
+        <button type="button" id="btn-lobby-offline" class="lobby-offline-btn">
+          📖 ใช้งานแบบออฟไลน์ (เปิดกระดาน / ลูกเต๋า / ชีทโดยไม่เชื่อมห้อง)
+        </button>
+      </form>
+
+      <div class="lobby-footer">
+        <span id="lobby-auth-status" class="auth-pill">กำลังตรวจสอบการเชื่อมต่อ...</span>
+        <span class="lobby-ver">v2.0 // PHB 2024</span>
+      </div>
+    </div>
+
+    <!-- RIGHT: STANDALONE CHARACTER VAULT -->
+    <div class="lobby-card lobby-vault">
+      <div class="vault-head">
+        <div>
+          <span class="lobby-eyebrow">CHARACTER VAULT</span>
+          <h2 class="vault-title">คลังตัวละครของคุณ</h2>
+          <p class="hint" style="margin:2px 0 0">สร้าง แก้ไข หรือสำรองชีทตัวละครเก็บไว้ในเครื่องได้ตลอดเวลา</p>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="vault-new" class="primary">+ สร้างตัวใหม่</button>
+          <button type="button" id="vault-import">📂 นำเข้า JSON</button>
+        </div>
+      </div>
+      <div id="lobby-roster-list" class="vault-grid"></div>
+    </div>
+
+  </div>
+</section>
+
+<div id="app-shell" class="app-shell" hidden>
 <header class="topbar">
-  <div class="brand">🎲 <span>DnD Table</span></div>
+  <div class="brand">
+    <img src="assets/dnd-crest.webp" alt="" class="brand-crest">
+    <span>DnD Table</span>
+  </div>
   <nav class="tabs" id="tabs">
     <button data-tab="sheet" class="active">ตัวละคร</button>
     <button data-tab="board">กระดาน</button>
     <button data-tab="dice">ลูกเต๋า</button>
   </nav>
-  <button id="roomBtn" class="room-btn">ออฟไลน์</button>
+  <button id="roomBtn" class="room-btn">🚪 Lobby</button>
 </header>
 
 <main>
@@ -237,14 +351,22 @@
       <input type="file" id="bkFile" accept="application/json,.json" hidden>
       <p class="hint">สำรอง = ไฟล์เดียวเก็บทุกฉากพร้อมรูป โทเคน หมอก เส้นวาด · นำเข้า = ได้เป็นฉากใหม่ ไม่ทับของเดิม (โทเคนที่นำเข้าจะเป็นของ DM)</p>
       <p class="hint">ผู้เล่นจะตามไปยังฉากที่ DM เลือก แต่ละฉากมีโทเคน รูป หมอก และเส้นวาดของตัวเอง</p>
-      <label>รูปแผนที่พื้นหลัง (URL รูป จะถูกยืดให้เต็มกริด 40×40)
-        <input id="bgUrl" placeholder="https://..." autocomplete="off">
-      </label>
-      <div class="btn-row">
-        <button id="bgSet">ตั้งพื้นหลัง</button>
-        <button id="bgClear">เอาออก</button>
-        <button id="tokClear" class="danger">ล้างโทเคนทั้งหมด</button>
-        <button id="mapClear" class="danger">ลบรูปทั้งหมด</button>
+      <div class="bg-upload-box">
+        <div class="bg-upload-head">
+          <span class="muted small">รูปแผนที่พื้นหลัง (เต็มกริด 40×40 · แนบจากเครื่องโดยตรง ไม่ต้องใช้ลิงก์)</span>
+          <span id="bgStatus" class="muted small">ยังไม่ได้ตั้งพื้นหลัง</span>
+        </div>
+        <div class="bg-preview-wrap" id="bgPreviewWrap" hidden>
+          <img id="bgPreview" alt="ตัวอย่างแผนที่พื้นหลัง">
+        </div>
+        <input type="file" id="bgFile" accept="image/*" hidden>
+        <div class="btn-row">
+          <button type="button" id="bgPick" class="primary">🖼 แนบรูปพื้นหลังจากเครื่อง</button>
+          <button type="button" id="bgClear">เอาพื้นหลังออก</button>
+          <button type="button" id="tokClear" class="danger">ล้างโทเคนทั้งหมด</button>
+          <button type="button" id="mapClear" class="danger">ลบรูปทั้งหมด</button>
+        </div>
+        <p class="hint" style="margin:0">รูปจะถูกย่ออัตโนมัติ (WebP/JPEG ≤700KB) และซิงก์ให้ทุกคนในห้องทันที</p>
       </div>
     </details>
   </section>
@@ -280,26 +402,32 @@
     </div>
   </section>
 </main>
+</div>
 
 <div id="toast" class="toast" hidden></div>
 
-<!-- ห้องเล่น -->
+<!-- ห้องเล่น (เมนูด่วนขณะอยู่ในโต๊ะ) -->
 <dialog id="roomDialog">
   <div class="dlg">
-    <h3>ห้องเล่น</h3>
-    <p id="r-status" class="muted"></p>
-    <label>ชื่อที่แสดง<input id="r-name" maxlength="20" autocomplete="off"></label>
-    <label>รหัสห้อง<input id="r-code" maxlength="8" placeholder="เช่น K7P3Q" autocomplete="off" style="text-transform:uppercase"></label>
-    <div class="btn-row">
-      <button id="r-create">สร้างห้อง (เป็น DM)</button>
-      <button id="r-join" class="primary">เข้าห้อง</button>
+    <div class="dlg-crest-head">
+      <img src="assets/dnd-crest.webp" alt="" class="dlg-crest">
+      <div>
+        <h3>ข้อมูลห้องผจญภัย</h3>
+        <p id="r-status" class="muted small" style="margin:2px 0 0"></p>
+      </div>
+    </div>
+    <div id="r-code-box" class="room-code-banner" hidden>
+      <span class="muted small">รหัสห้องปัจจุบัน</span>
+      <b id="r-code-display"></b>
     </div>
     <div class="btn-row">
-      <button id="r-copy">คัดลอกลิงก์ห้อง</button>
-      <button id="r-leave" class="danger">ออกจากห้อง</button>
+      <button type="button" id="r-copy" class="primary">🔗 คัดลอกลิงก์เชิญเพื่อน</button>
+      <button type="button" id="r-to-lobby">🚪 กลับหน้า Lobby</button>
     </div>
-    <p id="r-err" class="err"></p>
-    <button id="r-close">ปิด</button>
+    <div class="btn-row">
+      <button type="button" id="r-leave" class="danger">ออกจากห้อง</button>
+      <button type="button" id="r-close">ปิด</button>
+    </div>
   </div>
 </dialog>
 
