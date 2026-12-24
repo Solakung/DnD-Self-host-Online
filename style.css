@@ -1098,3 +1098,236 @@ input, select, textarea { background: #150f0a; border-color: #4a3a28; }
   padding: 3px 9px;
   font-size: .78rem;
 }
+
+
+/* =====================================================================
+   MOBILE RESPONSIVE OVERHAUL (FIXES VIEWPORT OVERFLOW & CLIPPING)
+   ===================================================================== */
+html, body {
+  height: auto;
+  min-height: 100dvh;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+body {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.app-shell {
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+main {
+  overflow: visible;
+  min-width: 0;
+  max-width: 980px;
+}
+.card, .lobby-container, .lobby-card, .lobby-terminal, .lobby-vault {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Fix Lobby vertical clipping when content is taller than screen */
+.lobby-screen {
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 100dvh;
+  width: 100%;
+  overflow-y: auto;
+}
+@media (min-width: 861px) {
+  .lobby-screen {
+    align-items: center;
+  }
+}
+
+/* Keep dialogs scrollable and never cut off on mobile */
+dialog {
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gift-recv-dialog {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  /* Topbar: Row 1 = Brand + Lobby/Room button, Row 2 = full-width 3 tabs */
+  .topbar {
+    padding: 7px 10px;
+    gap: 6px 8px;
+    justify-content: space-between;
+  }
+  .brand {
+    font-size: 1rem;
+  }
+  .brand span {
+    display: inline;
+  }
+  .room-btn {
+    padding: 6px 10px;
+    font-size: .82rem;
+    max-width: 56vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tabs {
+    order: 3;
+    flex: 1 0 100%;
+    min-width: 0;
+    width: 100%;
+    gap: 5px;
+  }
+  .tabs button {
+    padding: 8px 4px;
+    font-size: .9rem;
+  }
+
+  main {
+    padding: 8px;
+  }
+  .card {
+    padding: 11px;
+  }
+
+  /* Lobby mobile spacing */
+  .lobby-screen {
+    padding: 10px 8px 28px;
+  }
+  .lobby-container {
+    gap: 12px;
+  }
+  .lobby-hero {
+    min-height: 142px;
+  }
+  .lobby-hero-content {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .lobby-crest-wrap {
+    width: 52px;
+    height: 52px;
+  }
+  .lobby-title {
+    font-size: 1.32rem;
+  }
+  .lobby-sub {
+    font-size: .75rem;
+  }
+  .lobby-form {
+    padding: 14px 12px 12px;
+    gap: 10px;
+  }
+  .lobby-vault {
+    padding: 14px 12px;
+  }
+  .vault-grid {
+    grid-template-columns: 1fr;
+    max-height: none;
+    padding-right: 0;
+  }
+  .role-grid {
+    gap: 8px;
+  }
+  .role-card-inner {
+    padding: 9px 6px;
+  }
+  .role-name {
+    font-size: .82rem;
+  }
+  .role-desc {
+    font-size: .68rem;
+  }
+  .lobby-footer {
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+
+  /* Character sheet mobile grids */
+  .grid-2 {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .abilities {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .skills {
+    grid-template-columns: 1fr;
+  }
+  .atk {
+    grid-template-columns: 1fr 62px;
+  }
+  .spell {
+    grid-template-columns: 1fr 88px;
+  }
+
+  /* Inventory rows: stack item name full-width on row 1, qty/weight/controls on row 2 */
+  .item,
+  .item.has-info {
+    grid-template-columns: 1fr 1fr auto auto auto;
+    gap: 5px;
+    padding: 7px;
+    background: rgba(20, 14, 10, .55);
+    border: 1px solid #3d2e1c;
+    border-radius: 9px;
+  }
+  .item > input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* Board tab mobile height */
+  .board-wrap {
+    height: 58dvh;
+    min-height: 280px;
+  }
+  .toolbar {
+    gap: 5px;
+  }
+  .toolbar button {
+    padding: 6px 9px;
+    font-size: .84rem;
+  }
+
+  /* Dice tab mobile */
+  .result {
+    padding: 14px 10px 12px;
+  }
+  .dice-arena {
+    height: 104px;
+  }
+  #bigTotal {
+    font-size: 3rem;
+  }
+  .die-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .die,
+  .die.d4, .die.d6, .die.d8, .die.d10, .die.d12, .die.d20, .die.d100 {
+    padding: 4px;
+    border-radius: 11px;
+  }
+
+  /* Dialogs on mobile */
+  dialog,
+  .gift-dialog,
+  .gift-recv-dialog {
+    width: calc(100vw - 18px);
+    max-width: none;
+  }
+  .gift-card {
+    padding: 15px 14px;
+  }
+  .gift-art-wrap,
+  .gift-art-wrap img {
+    max-height: 180px;
+  }
+}
