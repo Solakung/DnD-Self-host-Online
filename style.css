@@ -913,3 +913,62 @@ input, select, textarea { background: #150f0a; border-color: #4a3a28; }
   stroke-linejoin: round;
   pointer-events: none;
 }
+
+/* Physics Rolling Dice Arena inside Velvet Tray */
+.dice-arena {
+  position: relative;
+  width: 100%;
+  height: 128px;
+  margin: 0 auto 6px;
+  overflow: hidden;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dice-arena-idle {
+  font-size: .82rem;
+  color: rgba(240, 230, 210, .48);
+  letter-spacing: .04em;
+  pointer-events: none;
+}
+.phys-die {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+.phys-body {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+.phys-die.landed .phys-body {
+  transition: transform .22s cubic-bezier(.22, 1.25, .36, 1);
+}
+.phys-shadow {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -4px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, .78) 0%, rgba(0, 0, 0, 0) 72%);
+  z-index: 1;
+}
+.phys-die.dropped {
+  opacity: .42;
+  filter: grayscale(.55);
+}
+.phys-die.die-crit .phys-body {
+  filter: drop-shadow(0 0 14px rgba(72, 238, 126, .9));
+}
+.phys-die.die-fumble .phys-body {
+  filter: drop-shadow(0 0 14px rgba(235, 68, 60, .9));
+}
+@media (max-width: 520px) {
+  .dice-arena { height: 110px; }
+}
